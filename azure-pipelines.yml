@@ -1,0 +1,167 @@
+# Azure DevOps Pipeline for Partner Portal Static Web App
+# This pipeline can be used as an alternative to GitHub Actions
+# or for more complex enterprise deployment scenarios
+
+trigger:
+  branches:
+    include:
+    - partner-portal
+    - main
+  paths:
+    exclude:
+    - README.md
+    - docs/*
+    - config/*.md
+
+pr:
+  branches:
+    include:
+    - partner-portal
+    - main
+  paths:
+    exclude:
+    - README.md
+    - docs/*
+    - config/*.md
+
+variables:
+  # Build configuration
+  nodeVersion: '18.x'
+  buildConfiguration: 'production'
+  outputDirectory: 'dist'
+  
+  # Azure configuration
+  azureSubscription: 'your-azure-subscription-name'
+  resourceGroupName: 'rg-partner-portal'
+  staticWebAppName: 'swa-partner-portal'
+  
+  # Application settings
+  vmImageName: 'ubuntu-latest'
+
+stages:
+- stage: Build
+  displayName: 'Build Application'
+  jobs:
+  - job: BuildJob
+    displayName: 'Build and Test'
+    pool:
+      vmImage: $(vmImageName)
+    
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: $(nodeVersion)
+      displayName: 'Install Node.js $(nodeVersion)'
+
+    - task: Cache@2
+      inputs:
+        key: 'npm | "$(Agent.OS)" | package-lock.json'
+        restoreKeys: |
+          npm | "$(Agent.OS)"
+        path: ~/.npm
+      displayName: 'Cache npm packages'
+
+    - script: |
+        npm ci
+      displayName: 'Install dependencies'
+
+    - script: |
+        npm run type-check
+      displayName: 'TypeScript type checking'
+
+    - script: |
+        npm run lint
+      displayName: 'Lint code'
+
+    - script: |
+        npm run build:production
+      displayName: 'Build application'
+      env:
+        VITE_CLIENT_ID: $(VITE_CLIENT_ID)
+        VITE_TENANT_ID: $(VITE_TENANT_ID)
+        VITE_SHAREPOINT_TENANT: $(VITE_SHAREPOINT_TENANT)
+        VITE_HUB_SITE_URL: $(VITE_HUB_SITE_URL)
+        VITE_WORDPRESS_URL: $(VITE_WORDPRESS_URL)
+        VITE_ENVIRONMENT: production
+        VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        pathToPublish: '$(outputDirectory)'
+        artifactName: 'partner-portal-build'
+        publishLocation: 'Container'
+      displayName: 'Publish build artifacts'
+
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: 'JUnit'
+        testResultsFiles: '**/test-results.xml'
+        failTaskOnFailedTests: true
+      displayName: 'Publish test results'
+
+- stage: Deploy
+  displayName: 'Deploy to Azure'
+  dependsOn: Build
+  condition: and(succeeded(), or(eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.SourceBranch'], 'refs/heads/partner-portal')))
+  jobs:
+  - deployment: DeployJob
+    displayName: 'Deploy to Azure Static Web Apps'
+    pool:
+      vmImage: $(vmImageName)
+    environment: 'production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: 'partner-portal-build'
+
+          - task: AzureStaticWebApp@0
+            inputs:
+              app_location: '$(Pipeline.Workspace)/partner-portal-build'
+              api_location: ''
+              output_location: ''
+              azure_static_web_apps_api_token: $(AZURE_STATIC_WEB_APPS_API_TOKEN)
+              action: 'upload'
+              skip_app_build: true
+            displayName: 'Deploy to Azure Static Web Apps'
+
+- stage: PostDeploy
+  displayName: 'Post-Deployment Validation'
+  dependsOn: Deploy
+  condition: succeeded()
+  jobs:
+  - job: ValidationJob
+    displayName: 'Validate Deployment'
+    pool:
+      vmImage: $(vmImageName)
+    
+    steps:
+    - task: PowerShell@2
+      inputs:
+        targetType: 'inline'
+        script: |
+          # Health check endpoint
+          $url = "$(VITE_API_BASE_URL)"
+          try {
+            $response = Invoke-RestMethod -Uri $url -Method Get -TimeoutSec 30
+            Write-Host "Health check passed: $url"
+          }
+          catch {
+            Write-Error "Health check failed: $url"
+            exit 1
+          }
+      displayName: 'Health Check'
+      condition: and(succeeded(), ne(variables['VITE_API_BASE_URL'], ''))
+
+    - task: PowerShell@2
+      inputs:
+        targetType: 'inline'
+        script: |
+          # Send deployment notification
+          Write-Host "Deployment completed successfully"
+          Write-Host "Build ID: $(Build.BuildId)"
+          Write-Host "Commit: $(Build.SourceVersion)"
+          Write-Host "Branch: $(Build.SourceBranchName)"
+      displayName: 'Deployment Notification'

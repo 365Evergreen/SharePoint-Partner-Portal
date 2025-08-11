@@ -1,0 +1,60 @@
+{
+  "name": "partner-portal-static-web-app",
+  "version": "1.0.0",
+  "description": "Government Partner Portal - Azure Static Web App with SharePoint Integration",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+    "lint:fix": "eslint . --ext ts,tsx --fix",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf dist",
+    "build:production": "npm run clean && npm run type-check && npm run lint && npm run build",
+    "analyze": "npm run build && npx vite-bundle-analyzer"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^3.6.0",
+    "@microsoft/microsoft-graph-client": "^3.0.7",
+    "@microsoft/microsoft-graph-client/authProviders/authCodeMsalBrowser": "^3.0.7",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "lucide-react": "^0.263.1",
+    "recharts": "^2.8.0",
+    "react-hook-form": "^7.55.0",
+    "sonner": "^2.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.15",
+    "@types/react-dom": "^18.2.7",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@vitejs/plugin-react": "^4.0.3",
+    "eslint": "^8.45.0",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "eslint-plugin-react-refresh": "^0.4.3",
+    "typescript": "^5.0.2",
+    "vite": "^4.4.5",
+    "tailwindcss": "^4.0.0-alpha.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/365Evergreen/static-web-app.git",
+    "branch": "partner-portal"
+  },
+  "keywords": [
+    "sharepoint",
+    "azure",
+    "static-web-app",
+    "government",
+    "partner-portal",
+    "react",
+    "typescript"
+  ],
+  "author": "Government Department",
+  "license": "MIT"
+}
